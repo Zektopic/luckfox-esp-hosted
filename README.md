@@ -285,3 +285,15 @@ The only thing Plan B avoids is relying on the unproven `&sdio` controller. Cost
 SPI-NAND, but ALPR storage would have to live on the NAND.
 
 **Board:** Luckfox Pico **Max** (RV1106G3, 256 MB), confirmed by the user 2026-10-11. SDK board config `RV1106_Luckfox_Pico_Pro_Max`.
+
+## Security
+
+See [`SECURITY.md`](SECURITY.md) for supported versions and private vulnerability reporting. Do not open public issues for vulnerabilities.
+
+## Contributing
+
+Issues and pull requests are welcome. Keep changes focused, describe testing, and avoid committing generated/build artifacts or secrets.
+
+## License
+
+No license has been specified yet. Until the owner adds a `LICENSE` file, all rights are reserved — please open an issue before reusing code. *(Adding a LICENSE (e.g. MIT) is recommended as a follow-up owner decision; this PR does not choose a license for you.)*
