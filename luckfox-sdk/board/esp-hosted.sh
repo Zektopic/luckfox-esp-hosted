@@ -65,12 +65,14 @@ transport_dead() {
 start_supplicant() {
     IF=$(iface)
     [ -n "$IF" ] || return 1
+    [ -f "$CONF" ] || { log "missing $CONF"; return 1; }
+    chmod 600 "$CONF" 2> /dev/null || true
     ip link set "$IF" up
     if ! pidof wpa_supplicant > /dev/null; then
         # Buildroot's 2.10 in /usr/sbin (/usr/bin/wpa_supplicant is Rockchip's old 2.6).
         # This build has no syslog (-s) support: log to RAM (/var) instead.
-        /usr/sbin/wpa_supplicant -B -t -f /var/log/wpa_supplicant-$IF.log -D nl80211 -i "$IF" \
-            -c "$CONF" -P /var/run/wpa_supplicant-$IF.pid
+        /usr/sbin/wpa_supplicant -B -t -f "/var/log/wpa_supplicant-$IF.log" -D nl80211 -i "$IF" \
+            -c "$CONF" -P "/var/run/wpa_supplicant-$IF.pid"
         sleep 1
     fi
     pidof wpa_supplicant > /dev/null
@@ -103,7 +105,7 @@ bring_up() {
 bring_down() {
     killall wpa_supplicant 2> /dev/null
     rmmod esp32_sdio 2> /dev/null      # sends CLOSE_DATA_PATH: the C6 restarts its firmware
-    [ "$1" = quiet ] || log "down"
+    [ "${1:-}" = quiet ] || log "down"
 }
 
 watchdog() {
@@ -119,7 +121,7 @@ watchdog() {
     done
 }
 
-case "$1" in
+case "${1:-}" in
 start)
     bring_up
     if [ ! -f $WATCHDOG_PID ] || ! kill -0 "$(cat $WATCHDOG_PID)" 2> /dev/null; then

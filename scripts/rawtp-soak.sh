@@ -7,15 +7,25 @@
 MODE=${1:-2}
 SECS=${2:-180}
 CLOCK=${3:-}
+case "$MODE" in 1|2) ;; *) echo "invalid mode: $MODE (expected 1 or 2)" >&2; exit 1 ;; esac
+case "$SECS" in ''|*[!0-9]*) echo "seconds must be a positive integer" >&2; exit 1 ;; esac
+if [ -n "$CLOCK" ]; then
+    case "$CLOCK" in *[!0-9]*) echo "clock_hz must be a positive integer" >&2; exit 1 ;; esac
+fi
+
 D=ff9a0000.mmc
 DRV=/sys/bus/platform/drivers/dwmmc_rockchip
 KO=/oem/usr/ko
+RAWTP_LOG=$(mktemp /tmp/rawtp.XXXXXX)
+trap 'rm -f "$RAWTP_LOG"' EXIT
 
 rmmod esp32_sdio 2> /dev/null
 mount | grep -q debugfs || mount -t debugfs none /sys/kernel/debug
 sleep 1
 echo $D > $DRV/unbind; sleep 1; echo $D > $DRV/bind; sleep 2
-H=$(basename "$(ls -d /sys/bus/platform/devices/$D/mmc_host/mmc* | head -1)")
+MMC_PATH=$(ls -d /sys/bus/platform/devices/$D/mmc_host/mmc* 2>/dev/null | head -1)
+[ -n "$MMC_PATH" ] || { echo "mmc host not found under $D" >&2; exit 1; }
+H=$(basename "$MMC_PATH")
 [ -n "$CLOCK" ] && echo "$CLOCK" > /sys/kernel/debug/$H/clock
 for m in cfg80211 libaes ecc ecdh_generic bluetooth; do
     grep -q "^$m " /proc/modules || insmod $KO/$m.ko
@@ -33,7 +43,7 @@ sleep "$SECS"
 rmmod esp32_sdio
 sleep 1
 # everything the kernel logged since the marker (syslog keeps more than the small dmesg ring)
-sed -n "/$MARK/,\$p" /var/log/messages > /tmp/rawtp.log
-echo "== errors -84: $(grep -c 'ret=-84' /tmp/rawtp.log)  -110: $(grep -c 'ret=-110' /tmp/rawtp.log)  recover failed: $(grep -c 'recover failed' /tmp/rawtp.log)"
-echo "== first error: $(grep -m1 -E 'ret=-84|ret=-110' /tmp/rawtp.log | cut -c1-160)"
-grep -iE 'mbps|mbit|throughput' /tmp/rawtp.log | tail -4 | cut -c1-160
+sed -n "/$MARK/,\$p" /var/log/messages > "$RAWTP_LOG"
+echo "== errors -84: $(grep -c 'ret=-84' "$RAWTP_LOG")  -110: $(grep -c 'ret=-110' "$RAWTP_LOG")  recover failed: $(grep -c 'recover failed' "$RAWTP_LOG")"
+echo "== first error: $(grep -m1 -E 'ret=-84|ret=-110' "$RAWTP_LOG" | cut -c1-160)"
+grep -iE 'mbps|mbit|throughput' "$RAWTP_LOG" | tail -4 | cut -c1-160

@@ -34,6 +34,9 @@ param(
 $ErrorActionPreference = "Continue"
 $env:IDF_TOOLS_PATH = $ToolsPath
 Write-Host "IDF_TOOLS_PATH = $env:IDF_TOOLS_PATH"
+if (-not (Test-Path $EspDriverDir)) {
+    throw "esp-hosted-linux driver directory not found at $EspDriverDir. Clone https://github.com/espressif/esp-hosted-linux.git (commit 172a719) first."
+}
 Set-Location (Resolve-Path $EspDriverDir)
 Write-Host "Working in $(Get-Location)"
 

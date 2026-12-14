@@ -31,11 +31,15 @@ while [ "$(cut -d. -f1 /proc/uptime)" -lt "$END" ]; do
             SRV_IP=$IP
         fi
     fi
-    S=/sys/class/net/$IF/statistics
-    tx=$(( $(cat $S/tx_bytes 2> /dev/null || echo 0) / 1048576 ))
-    rx=$(( $(cat $S/rx_bytes 2> /dev/null || echo 0) / 1048576 ))
-    rssi=$(iw dev "$IF" link 2> /dev/null | sed -n 's/.*signal: \(-[0-9]*\).*/\1/p')
-    st=$(/usr/sbin/wpa_cli -i "$IF" status 2> /dev/null | sed -n 's/^wpa_state=//p')
+    if [ -n "$IF" ]; then
+        S=/sys/class/net/$IF/statistics
+        tx=$(( $(cat "$S/tx_bytes" 2> /dev/null || echo 0) / 1048576 ))
+        rx=$(( $(cat "$S/rx_bytes" 2> /dev/null || echo 0) / 1048576 ))
+        rssi=$(iw dev "$IF" link 2> /dev/null | sed -n 's/.*signal: \(-[0-9]*\).*/\1/p')
+        st=$(/usr/sbin/wpa_cli -i "$IF" status 2> /dev/null | sed -n 's/^wpa_state=//p')
+    else
+        tx=0; rx=0; rssi=""; st=""
+    fi
     e84=$(dmesg | grep -c 'ret=-84')
     rf=$(dmesg | grep -c 'recover failed')
     srv=$(pidof iperf3 > /dev/null && echo up || echo down)

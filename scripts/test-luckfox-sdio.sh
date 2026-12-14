@@ -9,13 +9,23 @@
 set -u
 NAME=${1:?usage: $0 <name> [clock_hz]}
 CLOCK=${2:-}
-PY=/c/Espressif/tools/python/v5.5.4/venv/Scripts/python.exe   # any Python with pyserial
+case "$NAME" in
+    *[!A-Za-z0-9._-]*|"") echo "invalid test name: $NAME" >&2; exit 1 ;;
+esac
+if [ -n "$CLOCK" ]; then
+    case "$CLOCK" in
+        *[!0-9]*) echo "clock_hz must be a positive integer" >&2; exit 1 ;;
+    esac
+fi
+PY=${PY:-/c/Espressif/tools/python/v5.5.4/venv/Scripts/python.exe}   # any Python with pyserial
+mkdir -p logs
 C6LOG=logs/test-$NAME-c6.log
 LFLOG=logs/test-$NAME-luckfox.log
 
 ssh -o BatchMode=yes luckfox 'rmmod esp32_sdio 2>/dev/null; true'
 "$PY" -I scripts/serial_capture.py --port COM4 --seconds 35 --out "$C6LOG" > /dev/null 2>&1 &
 CAP=$!
+trap 'kill "$CAP" 2>/dev/null || true' EXIT
 sleep 3   # C6 reaches "FW_SDIO_SLAVE: Using SDIO interface" ~0.8 s after reset
 
 ssh -o BatchMode=yes luckfox "CLOCK='$CLOCK' sh -s" > "$LFLOG" 2>&1 <<'EOF'
@@ -23,7 +33,7 @@ D=ff9a0000.mmc
 mount | grep -q debugfs || mount -t debugfs none /sys/kernel/debug
 echo $D > /sys/bus/platform/drivers/dwmmc_rockchip/unbind; sleep 1
 echo $D > /sys/bus/platform/drivers/dwmmc_rockchip/bind;   sleep 2
-H=$(basename $(ls -d /sys/bus/platform/devices/$D/mmc_host/mmc* | head -1))
+H=$(basename "$(ls -d /sys/bus/platform/devices/$D/mmc_host/mmc* | head -1)")
 dmesg -c > /dev/null
 [ -n "$CLOCK" ] && echo "$CLOCK" > /sys/kernel/debug/$H/clock
 echo "== host $H: $(grep -E '^actual clock' /sys/kernel/debug/$H/ios | tr -s '\t' ' '), $(grep timing /sys/kernel/debug/$H/ios | tr -s '\t' ' ')"
@@ -38,16 +48,19 @@ echo "== iface: ${IF:-none}"
 if [ -n "$IF" ]; then
     ip link set "$IF" up 2>&1
     sleep 1
-    n=$(iw dev "$IF" scan 2>&1 | tee /tmp/scan.txt | grep -c '^BSS ')
+    SCAN_TMP=$(mktemp /tmp/scan.XXXXXX)
+    n=$(iw dev "$IF" scan 2>&1 | tee "$SCAN_TMP" | grep -c '^BSS ')
     echo "== scan BSS count: $n"
-    grep -E 'SSID:' /tmp/scan.txt | head -5
-    head -3 /tmp/scan.txt | grep -i -E 'fail|error|busy' || true
+    grep -E 'SSID:' "$SCAN_TMP" | head -5
+    head -3 "$SCAN_TMP" | grep -i -E 'fail|error|busy' || true
+    rm -f "$SCAN_TMP"
 fi
 echo "== dmesg"
 dmesg | grep -i -E 'esp32_sdio|mmc' | grep -v -E 'print_capabilities|print_ext_cap|Boot-up Event tag|get_firmware_data|CIS tuple'
 EOF
 
 wait $CAP
+trap - EXIT
 errs=$(grep -c -E 'ret=-84|ret=-110|failed with error|recover failed' "$LFLOG")
 bss=$(sed -n 's/^== scan BSS count: //p' "$LFLOG")
 echo "---------------- test $NAME ----------------"

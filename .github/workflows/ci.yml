@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Script Syntax & Sanity Checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check POSIX shell scripts
+        run: |
+          for f in \
+            bench/combined-bench.sh \
+            bench/memwatch.sh \
+            bench/venc-bench.sh \
+            luckfox-sdk/board/S45esp-hosted \
+            luckfox-sdk/board/esp-hosted-load.sh \
+            luckfox-sdk/board/esp-hosted.sh \
+            luckfox-sdk/board/soak-monitor.sh \
+            scripts/rawtp-soak.sh; do
+            echo "Checking (sh -n): $f"
+            sh -n "$f"
+          done
+
+      - name: Check Bash scripts
+        run: |
+          for f in \
+            luckfox-sdk/apply-esp-hosted-changes.sh \
+            luckfox-sdk/build-esp-hosted-ko.sh \
+            luckfox-sdk/lf.sh \
+            luckfox-sdk/step2-pipeline.sh \
+            scripts/soak-orchestrator.sh \
+            scripts/test-luckfox-sdio.sh; do
+            echo "Checking (bash -n): $f"
+            bash -n "$f"
+          done
+
+      - name: Check Python scripts
+        run: |
+          python3 -m py_compile scripts/backup_flash.py scripts/serial_capture.py
