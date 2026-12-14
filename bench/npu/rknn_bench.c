@@ -35,7 +35,18 @@ int main(int argc, char **argv)
     int warmup = argc > 3 ? atoi(argv[3]) : 5;
     double seconds = argc > 4 ? atof(argv[4]) : 0;
 
+    if (warmup < 0 || (seconds <= 0 && runs <= 0)) {
+        fprintf(stderr, "invalid arguments: warmup must be >= 0, and runs > 0 or seconds > 0\n");
+        return 1;
+    }
+
     rknn_context ctx = 0;
+    int rc = 1;
+    rknn_tensor_mem *in_mem = NULL;
+    rknn_tensor_mem **out_mem = NULL;
+    rknn_input_output_num io = {0};
+    double *lat = NULL;
+
     double t0 = now_ms();
     int ret = rknn_init(&ctx, (void *)model, 0, 0, NULL);
     double init_ms = now_ms() - t0;
@@ -48,23 +59,28 @@ int main(int argc, char **argv)
     if (rknn_query(ctx, RKNN_QUERY_SDK_VERSION, &ver, sizeof(ver)) == 0)
         printf("sdk %s, driver %s\n", ver.api_version, ver.drv_version);
 
-    rknn_input_output_num io;
-    rknn_query(ctx, RKNN_QUERY_IN_OUT_NUM, &io, sizeof(io));
+    if (rknn_query(ctx, RKNN_QUERY_IN_OUT_NUM, &io, sizeof(io)) < 0) {
+        fprintf(stderr, "rknn_query RKNN_QUERY_IN_OUT_NUM failed\n");
+        goto cleanup;
+    }
 
     rknn_tensor_attr in_attr;
     memset(&in_attr, 0, sizeof(in_attr));
     in_attr.index = 0;
-    rknn_query(ctx, RKNN_QUERY_NATIVE_INPUT_ATTR, &in_attr, sizeof(in_attr));
+    if (rknn_query(ctx, RKNN_QUERY_NATIVE_INPUT_ATTR, &in_attr, sizeof(in_attr)) < 0) {
+        fprintf(stderr, "rknn_query RKNN_QUERY_NATIVE_INPUT_ATTR failed\n");
+        goto cleanup;
+    }
     printf("input: %s dims=[%d,%d,%d,%d] size_with_stride=%u, %u outputs\n", in_attr.name,
            in_attr.dims[0], in_attr.dims[1], in_attr.dims[2], in_attr.dims[3], in_attr.size_with_stride, io.n_output);
 
     // uint8 NHWC input (the only zero-copy input format on RV1106)
     in_attr.type = RKNN_TENSOR_UINT8;
     in_attr.fmt = RKNN_TENSOR_NHWC;
-    rknn_tensor_mem *in_mem = rknn_create_mem(ctx, in_attr.size_with_stride);
+    in_mem = rknn_create_mem(ctx, in_attr.size_with_stride);
     if (!in_mem || rknn_set_io_mem(ctx, in_mem, &in_attr) < 0) {
         fprintf(stderr, "input mem setup failed\n");
-        return 1;
+        goto cleanup;
     }
     unsigned seed = 12345;
     for (uint32_t i = 0; i < in_attr.size_with_stride; i++) {
@@ -72,24 +88,42 @@ int main(int argc, char **argv)
         ((unsigned char *)in_mem->virt_addr)[i] = seed >> 24;
     }
 
-    rknn_tensor_mem **out_mem = calloc(io.n_output, sizeof(*out_mem));
-    for (uint32_t i = 0; i < io.n_output; i++) {
-        rknn_tensor_attr a;
-        memset(&a, 0, sizeof(a));
-        a.index = i;
-        rknn_query(ctx, RKNN_QUERY_NATIVE_NHWC_OUTPUT_ATTR, &a, sizeof(a));
-        out_mem[i] = rknn_create_mem(ctx, a.size_with_stride);
-        if (!out_mem[i] || rknn_set_io_mem(ctx, out_mem[i], &a) < 0) {
-            fprintf(stderr, "output %u mem setup failed\n", i);
-            return 1;
+    if (io.n_output > 0) {
+        out_mem = calloc(io.n_output, sizeof(*out_mem));
+        if (!out_mem) {
+            fprintf(stderr, "calloc out_mem failed\n");
+            goto cleanup;
+        }
+        for (uint32_t i = 0; i < io.n_output; i++) {
+            rknn_tensor_attr a;
+            memset(&a, 0, sizeof(a));
+            a.index = i;
+            if (rknn_query(ctx, RKNN_QUERY_NATIVE_NHWC_OUTPUT_ATTR, &a, sizeof(a)) < 0) {
+                fprintf(stderr, "output %u query failed\n", i);
+                goto cleanup;
+            }
+            out_mem[i] = rknn_create_mem(ctx, a.size_with_stride);
+            if (!out_mem[i] || rknn_set_io_mem(ctx, out_mem[i], &a) < 0) {
+                fprintf(stderr, "output %u mem setup failed\n", i);
+                goto cleanup;
+            }
         }
     }
 
-    for (int i = 0; i < warmup; i++)
-        rknn_run(ctx, NULL);
+    for (int i = 0; i < warmup; i++) {
+        ret = rknn_run(ctx, NULL);
+        if (ret < 0) {
+            fprintf(stderr, "warmup rknn_run failed: %d\n", ret);
+            goto cleanup;
+        }
+    }
 
     int cap = seconds > 0 ? 100000 : runs;
-    double *lat = malloc(sizeof(double) * cap);
+    lat = malloc(sizeof(double) * (size_t)cap);
+    if (!lat) {
+        fprintf(stderr, "malloc lat failed\n");
+        goto cleanup;
+    }
     int n = 0;
     double start = now_ms();
     while (n < cap) {
@@ -98,7 +132,7 @@ int main(int argc, char **argv)
         lat[n] = now_ms() - a;
         if (ret < 0) {
             fprintf(stderr, "rknn_run failed: %d\n", ret);
-            return 1;
+            goto cleanup;
         }
         n++;
         if (seconds > 0 && now_ms() - start >= seconds * 1e3)
@@ -118,13 +152,22 @@ int main(int argc, char **argv)
            "=> %.1f inferences/s; mem: weights %.2f MB, internal %.2f MB, "
            "total DMA %.2f MB\n",
            model, in_attr.dims[1], in_attr.dims[2], in_attr.dims[3], init_ms, n, sum / n, lat[0], lat[n / 2],
-           lat[(int)(n * 0.95)], lat[n - 1], n / (total / 1e3),
+           lat[(int)(n * 0.95)], lat[n - 1], total > 0 ? n / (total / 1e3) : 0.0,
            mem.total_weight_size / 1048576.0, mem.total_internal_size / 1048576.0,
            mem.total_dma_allocated_size / 1048576.0);
+    rc = 0;
 
-    for (uint32_t i = 0; i < io.n_output; i++)
-        rknn_destroy_mem(ctx, out_mem[i]);
-    rknn_destroy_mem(ctx, in_mem);
+cleanup:
+    free(lat);
+    if (out_mem) {
+        for (uint32_t i = 0; i < io.n_output; i++) {
+            if (out_mem[i])
+                rknn_destroy_mem(ctx, out_mem[i]);
+        }
+        free(out_mem);
+    }
+    if (in_mem)
+        rknn_destroy_mem(ctx, in_mem);
     rknn_destroy(ctx);
-    return 0;
+    return rc;
 }

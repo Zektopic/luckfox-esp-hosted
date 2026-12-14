@@ -10,6 +10,8 @@ set -u
 LF=${1:?usage: $0 <luckfox_wlan_ip> [hours] [segment_s]}
 HOURS=${2:-3}
 SEG=${3:-600}
+[[ "$HOURS" =~ ^[0-9]+$ ]] && [ "$HOURS" -gt 0 ] || { echo "hours must be a positive integer" >&2; exit 1; }
+[[ "$SEG" =~ ^[0-9]+$ ]] && [ "$SEG" -ge 10 ] || { echo "segment_s must be an integer >= 10" >&2; exit 1; }
 TOTAL_S=${TOTAL_S:-$((HOURS * 3600))}
 DIR=$HOME/luckfox/soak/$(date +%Y%m%d-%H%M%S)
 mkdir -p "$DIR"

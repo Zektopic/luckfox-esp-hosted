@@ -8,8 +8,15 @@
 # The old Arduino sketch's NVS contains saved Wi-Fi credentials (nvs.net80211 sta.ssid / sta.pswd). Never commit.
 /firmware/esp32c6-supermini/2026-10-11_original-arduino-backup/
 
+# Local secrets / Wi-Fi configs / partial flash dumps
+.env
+.env.*
+wpa_supplicant.conf
+*.part
+
 # Python / OS noise
 __pycache__/
 *.pyc
+.DS_Store
 Thumbs.db
 desktop.ini

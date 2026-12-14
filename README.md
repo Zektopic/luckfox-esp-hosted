@@ -1,7 +1,26 @@
 # Luckfox Pico Max + ESP32-C6 (ESP-Hosted-Linux over SDIO)
 
+[![CI](https://github.com/Zektopic/luckfox-esp-hosted/actions/workflows/ci.yml/badge.svg)](https://github.com/Zektopic/luckfox-esp-hosted/actions/workflows/ci.yml)
+![Host: Luckfox Pico Max (RV1106G3)](https://img.shields.io/badge/Host-Luckfox%20Pico%20Max%20(RV1106G3)-blue)
+![Co--processor: ESP32--C6 SuperMini](https://img.shields.io/badge/Co--processor-ESP32--C6%20SuperMini-green)
+![Transport: SDIO 4--bit](https://img.shields.io/badge/Transport-SDIO%204--bit%20(10%20MHz)-informational)
+
 Turns an **ESP32-C6 SuperMini** into an **ESP-Hosted-Linux** Wi-Fi/BLE co-processor for a **Luckfox Pico Max**
 (RV1106G3), so the Luckfox gets a real Linux `wlanX` interface. This is part of the Luckfox-ALPR project.
+
+## Table of Contents
+
+- [Repository & sources](#repository--sources)
+- [Status (2026-10-11): ✅ step 1 done](#status-2026-10-11--step-1-done)
+- [Layout](#layout)
+- [Why esp-hosted-linux (and not esp-hosted master / NG)](#why-esp-hosted-linux-and-not-esp-hosted-master--ng)
+- [Why a second ESP-IDF (v6.1) next to the installed v5.5.4](#why-a-second-esp-idf-v61-next-to-the-installed-v554)
+- [Transport: SDIO (and why not SPI on this board)](#transport-sdio-and-why-not-spi-on-this-board)
+- [Quick start](#quick-start)
+- [What was on the C6 before](#what-was-on-the-c6-before-firmwareesp32c6-supermini2026-10-11_original-arduino-backup)
+- [Next (step 2, not done)](#next-step-2-not-done)
+- [Security & Contributing](#security--contributing)
+- [License](#license)
 
 - **Step 1:** build and flash the C6 co-processor firmware.
 - **Step 2:** wiring, device tree, kernel and `esp32_sdio.ko` on the Luckfox.
@@ -22,7 +41,6 @@ Turns an **ESP32-C6 SuperMini** into an **ESP-Hosted-Linux** Wi-Fi/BLE co-proces
   - Open: the downlink is slow (0.5 Mbit/s; pings queue for seconds during downloads). Compare with another AP.
   - **Soak, 1 h 47 min (stopped early):** 0 Wi-Fi drops; ≈910 MB up at 1.7–2.8 Mbit/s and ≈230 MB down at ≈0.55 Mbit/s; 46–67 °C; no memory creep. Logs: `logs/soak-2026-10-12/`.
   - To switch the board off, use **`halt`**, then unplug. `poweroff` just reboots this board.
-    - Bus test: `ssh luckfox 'sh -s 2 180 [clock_hz]' < scripts/rawtp-soak.sh` (stop the service first).
   - Full history: [`docs/obsidian/11-ESP-Hosted-on-ESP32-C6.md`](docs/obsidian/11-ESP-Hosted-on-ESP32-C6.md).
 
 Obsidian notes (source of `docs/obsidian/`): `manupas-obsidian-notes/Projects/Electronics/OSS/Luckfox-ALPR/11-ESP-Hosted-on-ESP32-C6.md`
@@ -286,14 +304,11 @@ SPI-NAND, but ALPR storage would have to live on the NAND.
 
 **Board:** Luckfox Pico **Max** (RV1106G3, 256 MB), confirmed by the user 2026-10-11. SDK board config `RV1106_Luckfox_Pico_Pro_Max`.
 
-## Security
+## Security & Contributing
 
-See [`SECURITY.md`](SECURITY.md) for supported versions and private vulnerability reporting. Do not open public issues for vulnerabilities.
-
-## Contributing
-
-Issues and pull requests are welcome. Keep changes focused, describe testing, and avoid committing generated/build artifacts or secrets.
+- See [`SECURITY.md`](SECURITY.md) for responsible disclosure and operational/hardware safety guidelines (keeping Wi-Fi credentials and NVS backups out of git, restricting `/userdata/esp-hosted/wpa_supplicant.conf` to mode `0600`, verifying `SHA256SUMS.txt` before flashing, and preventing 5 V USB power backfeed).
+- Contributions, bug fixes, and hardware notes are welcome via pull requests. Run shell and Python syntax checks (`sh -n`, `bash -n`, `python3 -m py_compile`) before opening a PR.
 
 ## License
 
-No license has been specified yet. Until the owner adds a `LICENSE` file, all rights are reserved — please open an issue before reusing code. *(Adding a LICENSE (e.g. MIT) is recommended as a follow-up owner decision; this PR does not choose a license for you.)*
+No repository-level `LICENSE` file is currently included; all rights remain with the repository author unless otherwise specified. Upstream components (`espressif/esp-hosted-linux`, `espressif/esp-idf`, `LuckfoxTECH/luckfox-pico`) retain their respective upstream licenses.

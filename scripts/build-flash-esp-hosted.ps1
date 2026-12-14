@@ -33,8 +33,8 @@ if (-not (Test-Path (Join-Path $Idf "export.ps1"))) {
 # with "undefined reference to ieee80211_send_mgmt_internal" etc. Check libnet80211.a byte-for-byte.
 $hostedLib = Join-Path $EspDriver "lib\$Target\libnet80211.a"
 $idfLib = Join-Path $Idf "components\esp_wifi\lib\$Target\libnet80211.a"
-if ((Get-FileHash $hostedLib).Hash -ne (Get-FileHash $idfLib).Hash) {
-    throw "esp-idf\components\esp_wifi\lib has the stock Wi-Fi libs, not the ESP-Hosted ones. Re-run scripts\setup-idf61.ps1."
+if (-not (Test-Path $hostedLib) -or -not (Test-Path $idfLib) -or (Get-FileHash $hostedLib).Hash -ne (Get-FileHash $idfLib).Hash) {
+    throw "esp-idf\components\esp_wifi\lib does not have the ESP-Hosted Wi-Fi libs. Re-run scripts\setup-idf61.ps1."
 }
 # Stop the IDF build's submodule check from ever "repairing" esp_wifi\lib back to stock.
 $env:IDF_SKIP_CHECK_SUBMODULES = "1"

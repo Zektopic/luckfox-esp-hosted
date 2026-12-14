@@ -44,17 +44,24 @@ board)
     docker exec -w "$SDK" "$NAME" sh -c "ln -rfs $BOARD_CFG .BoardConfig.mk && ls -l .BoardConfig.mk"
     ;;
 build)
-    name=$1; shift
+    name=${1:?usage: $0 build <name> <args...>}
+    shift
+    [ $# -gt 0 ] || { echo "usage: $0 build <name> <args...>" >&2; exit 1; }
+    mkdir -p "$HOST_DIR/logs"
     log=/luckfox/logs/$name.log
     docker exec -d -w "$SDK" "$NAME" bash -c \
-        "{ date; echo '+ ./build.sh $*'; ./build.sh $*; rc=\$?; date; echo EXIT=\$rc; } > $log 2>&1; chown -R $HOST_UID:$HOST_GID /luckfox"
+        'log=$1; uid=$2; gid=$3; shift 3; { date; printf "+ ./build.sh"; printf " %q" "$@"; printf "\n"; ./build.sh "$@"; rc=$?; date; echo "EXIT=$rc"; } > "$log" 2>&1; chown -R "$uid:$gid" /luckfox' \
+        _ "$log" "$HOST_UID" "$HOST_GID" "$@"
     echo "started ./build.sh $* -> ~/luckfox/logs/$name.log"
     ;;
 run)
+    [ $# -gt 0 ] || { echo "usage: $0 run <cmd...>" >&2; exit 1; }
     docker exec -w "$SDK" "$NAME" bash -c "$*"
     ;;
 status)
-    log=$HOST_DIR/logs/$1.log
+    name=${1:?usage: $0 status <name>}
+    log=$HOST_DIR/logs/$name.log
+    [ -f "$log" ] || { echo "log not found: $log" >&2; exit 1; }
     tail -n 5 "$log"
     if grep -q '^EXIT=' "$log"; then echo "[finished]"; else echo "[running]"; fi
     ;;

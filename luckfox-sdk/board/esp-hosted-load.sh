@@ -14,6 +14,7 @@
 KO=/oem/usr/ko
 HERE=$(cd "$(dirname "$0")" && pwd)
 SERVICE=${1:-none}          # none | bt   (radio_service, see esp-hosted-linux docs)
+case "$SERVICE" in none|bt) ;; *) echo "usage: $0 [none|bt]" >&2; exit 1 ;; esac
 
 loaded() { grep -q "^$(basename "$1" .ko) " /proc/modules; }
 load() {      # required: stop on failure
